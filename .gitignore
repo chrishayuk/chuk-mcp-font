@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Type checker
+.mypy_cache/
+.ruff_cache/
+
+# Generated SVG output
+examples/output/*.svg
+
+# macOS
+.DS_Store
