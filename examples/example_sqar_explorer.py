@@ -13,6 +13,7 @@ import asyncio
 
 from chuk_mcp_font.server import (
     build_proof_glyph,
+    compare_axis,
     compare_squareness,
     generate_superellipse,
     get_font_metrics,
@@ -103,8 +104,30 @@ async def explore_sqar_on_glyph_o() -> None:
 
     for sqar_val in [200, 300, 380, 450, 500]:
         result = await build_proof_glyph("O", sqar=float(sqar_val), trap=0.0)
-        item = result.items[0]
-        print(f"  O at SQAR {sqar_val}: {item.caption}")
+        g = result.glyphs[0]
+        curves = sum(c.d.count("C") for c in g.contours)
+        print(f"  O at SQAR {sqar_val}: {len(g.contours)} contour(s)  {curves}C  adv={g.advance_width}u")
+
+
+async def explore_sqar_via_compare_axis() -> None:
+    """Use compare_axis to see SQAR progression in one call."""
+    section("compare_axis — n across SQAR axis  (all 5 masters in one call)")
+    print()
+    print("  compare_axis renders the same glyph at each axis position, returning")
+    print("  one FontGlyph per step. The SQAR value is stored on each glyph object.")
+    print()
+
+    result = await compare_axis("n", "sqar")
+    for g in result.glyphs:
+        curves = sum(c.d.count("C") for c in g.contours)
+        lines = sum(c.d.count("L") for c in g.contours)
+        print(f"  SQAR {g.sqar:.0f}  {len(g.contours)} contour(s)  {curves}C {lines}L")
+
+    print()
+    print("  compare_axis also works on Phase 1 glyphs:")
+    result2 = await compare_axis("u", "sqar", steps=3)
+    for g in result2.glyphs:
+        print(f"  u at SQAR {g.sqar:.0f}: {len(g.contours)} contour(s)")
 
 
 async def explore_trap_on_glyph_n() -> None:
@@ -119,8 +142,8 @@ async def explore_trap_on_glyph_n() -> None:
         m = await get_font_metrics(trap=float(trap_val), sqar=380.0, weight=400.0)
         depth = m.data["current_params"]["ink_trap_depth"]
         result = await build_proof_glyph("n", sqar=380.0, trap=float(trap_val))
-        item = result.items[0]
-        print(f"  n at TRAP {trap_val:>3}: depth={depth:.3f}u  —  {item.caption}")
+        g = result.glyphs[0]
+        print(f"  n at TRAP {trap_val:>3}: depth={depth:.3f}u  {len(g.contours)} contour(s)")
 
 
 async def compare_reference_fonts() -> None:
@@ -156,6 +179,7 @@ async def main() -> None:
     await explore_metrics_across_sqar()
     await explore_metrics_across_weight()
     await explore_sqar_on_glyph_o()
+    await explore_sqar_via_compare_axis()
     await explore_trap_on_glyph_n()
     await compare_reference_fonts()
 

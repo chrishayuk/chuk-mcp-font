@@ -18,16 +18,19 @@ from chuk_mcp_font.helpers import (
     validate_trap,
     validate_weight,
 )
-from chuk_mcp_font.models import PHASE_0_GLYPHS, SQAR_MASTERS
+from chuk_mcp_font.models import PHASE_0_GLYPHS, PHASE_1_GLYPHS, SQAR_MASTERS
 from chuk_mcp_font.server import (
     _ensure_glyphs_loaded,
     build_proof_glyph,
     build_text_proof,
+    compare_axis,
     compare_squareness,
+    compile_to_otf,
     compile_to_ufo,
     generate_proof_sheet,
     generate_superellipse,
     get_font_metrics,
+    list_glyphs,
 )
 
 
@@ -445,9 +448,9 @@ class TestGenerateProofSheet:
         result = await generate_proof_sheet()
         assert isinstance(result, FontContent)
 
-    async def test_has_10_glyphs(self) -> None:
+    async def test_has_all_registered_glyphs(self) -> None:
         result = await generate_proof_sheet()
-        assert len(result.glyphs) == 10
+        assert len(result.glyphs) >= 50
 
     async def test_glyph_names_present(self) -> None:
         result = await generate_proof_sheet()
@@ -491,11 +494,159 @@ class TestCompileToUfo:
         ufo_field = next(f for f in result.fields if f.label == "UFO Path")
         assert Path(ufo_field.value).exists()
 
-    async def test_glyph_count_is_10(self, tmp_path: Path) -> None:
+    async def test_glyph_count_is_at_least_10(self, tmp_path: Path) -> None:
         result = await compile_to_ufo(output_dir=str(tmp_path))
         count_field = next(f for f in result.fields if f.label == "Glyph Count")
-        assert int(count_field.value) == 10
+        assert int(count_field.value) >= 10
 
     async def test_invalid_weight_raises(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             await compile_to_ufo(weight=50.0, output_dir=str(tmp_path))
+
+
+# ---------------------------------------------------------------------------
+# Tool: list_glyphs
+# ---------------------------------------------------------------------------
+
+
+class TestListGlyphs:
+    async def test_returns_json_content(self) -> None:
+        result = await list_glyphs()
+        assert isinstance(result, JsonContent)
+
+    async def test_phase0_glyphs_present(self) -> None:
+        result = await list_glyphs()
+        glyphs = result.data["glyphs"]
+        for name in PHASE_0_GLYPHS:
+            assert name in glyphs, f"{name!r} missing from list_glyphs"
+
+    async def test_glyph_has_required_fields(self) -> None:
+        result = await list_glyphs()
+        glyph = result.data["glyphs"]["H"]
+        assert "unicode" in glyph
+        assert "advance_width" in glyph
+        assert "phase" in glyph
+        assert "category" in glyph
+
+    async def test_phase_label_correct(self) -> None:
+        result = await list_glyphs()
+        glyphs = result.data["glyphs"]
+        assert glyphs["H"]["phase"] == "Phase 0"
+
+    async def test_glyph_count_in_data(self) -> None:
+        result = await list_glyphs()
+        assert result.data["glyph_count"] >= 10
+
+    async def test_categories_present(self) -> None:
+        result = await list_glyphs()
+        assert "categories" in result.data
+
+
+# ---------------------------------------------------------------------------
+# Tool: compare_axis
+# ---------------------------------------------------------------------------
+
+
+class TestCompareAxis:
+    async def test_returns_font_content(self) -> None:
+        result = await compare_axis("n", "sqar")
+        assert isinstance(result, FontContent)
+
+    async def test_default_5_glyphs(self) -> None:
+        result = await compare_axis("n", "sqar")
+        assert len(result.glyphs) == 5
+
+    async def test_steps_parameter(self) -> None:
+        result = await compare_axis("n", "sqar", steps=3)
+        assert len(result.glyphs) == 3
+
+    async def test_trap_axis(self) -> None:
+        result = await compare_axis("n", "trap")
+        assert len(result.glyphs) == 5
+
+    async def test_weight_axis(self) -> None:
+        result = await compare_axis("H", "weight")
+        assert len(result.glyphs) == 5
+
+    async def test_title_contains_glyph_and_axis(self) -> None:
+        result = await compare_axis("n", "sqar")
+        assert "n" in (result.title or "")
+        assert "SQAR" in (result.title or "")
+
+    async def test_show_metrics_true(self) -> None:
+        result = await compare_axis("n", "sqar")
+        assert result.show_metrics is True
+
+    async def test_invalid_glyph_raises(self) -> None:
+        with pytest.raises(ValueError, match="Unknown glyph"):
+            await compare_axis("##", "sqar")
+
+    async def test_invalid_axis_raises(self) -> None:
+        with pytest.raises(ValueError):
+            await compare_axis("n", "invalid")
+
+    async def test_steps_out_of_range_raises(self) -> None:
+        with pytest.raises(ValueError):
+            await compare_axis("n", "sqar", steps=6)
+
+    async def test_sqar_values_reflected_in_glyphs(self) -> None:
+        result = await compare_axis("n", "sqar", steps=2)
+        assert result.glyphs[0].sqar == 200.0
+        assert result.glyphs[1].sqar == 300.0
+
+    async def test_contours_have_valid_paths(self) -> None:
+        result = await compare_axis("O", "sqar", steps=2)
+        for glyph in result.glyphs:
+            for contour in glyph.contours:
+                assert contour.d.startswith("M ")
+                assert contour.d.endswith("Z")
+
+
+# ---------------------------------------------------------------------------
+# Tool: compile_to_otf
+# ---------------------------------------------------------------------------
+
+
+class TestCompileToOtf:
+    async def test_returns_detail_content(self, tmp_path: Path) -> None:
+        result = await compile_to_otf(output_dir=str(tmp_path))
+        assert isinstance(result, DetailContent)
+
+    async def test_otf_path_field_exists(self, tmp_path: Path) -> None:
+        result = await compile_to_otf(output_dir=str(tmp_path))
+        labels = [f.label for f in result.fields]
+        assert "OTF Path" in labels
+
+    async def test_otf_file_created(self, tmp_path: Path) -> None:
+        result = await compile_to_otf(output_dir=str(tmp_path))
+        otf_field = next(f for f in result.fields if f.label == "OTF Path")
+        assert Path(otf_field.value).exists()
+        assert Path(otf_field.value).suffix == ".otf"
+
+    async def test_glyph_count_at_least_73(self, tmp_path: Path) -> None:
+        result = await compile_to_otf(output_dir=str(tmp_path))
+        count_field = next(f for f in result.fields if f.label == "Glyph Count")
+        assert int(count_field.value) >= 73
+
+    async def test_invalid_weight_raises(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError):
+            await compile_to_otf(weight=50.0, output_dir=str(tmp_path))
+
+
+# ---------------------------------------------------------------------------
+# generate_proof_sheet — full charset assertions
+# ---------------------------------------------------------------------------
+
+
+class TestProofSheetAllGlyphs:
+    async def test_includes_full_lowercase(self) -> None:
+        result = await generate_proof_sheet()
+        names = {g.name for g in result.glyphs}
+        for ch in "abcdefghijklmnopqrstuvwxyz":
+            assert ch in names, f"lowercase {ch!r} missing from proof sheet"
+
+    async def test_includes_full_uppercase(self) -> None:
+        result = await generate_proof_sheet()
+        names = {g.name for g in result.glyphs}
+        for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            assert ch in names, f"uppercase {ch!r} missing from proof sheet"

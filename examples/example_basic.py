@@ -14,11 +14,13 @@ import asyncio
 from chuk_mcp_font.server import (
     build_proof_glyph,
     build_text_proof,
+    compare_axis,
     compare_squareness,
     compile_to_ufo,
     generate_proof_sheet,
     generate_superellipse,
     get_font_metrics,
+    list_glyphs,
 )
 
 
@@ -116,10 +118,12 @@ async def main() -> None:
     print(f"  Path data: {total_chars:,} chars across {len(g.contours)} contour(s)")
 
     # ------------------------------------------------------------------
-    # 7. Proof glyph — all Phase 0 characters
+    # 7. Proof glyph — all Phase 0 + Phase 1 characters
     # ------------------------------------------------------------------
-    divider("7 · build_proof_glyph  (all Phase 0 characters)")
-    for name in ["H", "O", "M", "K", "S", "n", "o", "a", "g", "s"]:
+    divider("7 · build_proof_glyph  (all Phase 0 + Phase 1 characters)")
+    all_glyphs = ["H", "O", "M", "K", "S", "n", "o", "a", "g", "s",
+                  "i", "v", "t", "u", "r", "m", "b", "e", "f"]
+    for name in all_glyphs:
         result = await build_proof_glyph(name)
         g = result.glyphs[0]
         curves = sum(c.d.count("C") for c in g.contours)
@@ -138,16 +142,59 @@ async def main() -> None:
         total = sum(widths)
         print(f"  {word!r:10s}  glyphs={names}  total width={total}u")
 
-    divider("8b · build_text_proof  (axis variation on a word)")
+    divider("8b · build_text_proof  (Hamburgefontsiv — Phase 1 milestone proof)")
+    result = await build_text_proof("Hamburgefontsiv")
+    names = [g.name for g in result.glyphs]
+    total = sum(g.advance_width for g in result.glyphs)
+    print(f"  Glyphs: {names}")
+    print(f"  Total width: {total}u  ({len(result.glyphs)} chars)")
+
+    divider("8c · build_text_proof  (axis variation on a word)")
     for sqar_val in [200, 380, 500]:
         result = await build_text_proof("Song", sqar=float(sqar_val))
         total = sum(g.advance_width for g in result.glyphs)
         print(f"  SQAR {sqar_val}  {result.title!r}  total width={total}u")
 
     # ------------------------------------------------------------------
-    # 9. Proof sheet
+    # 9. list_glyphs — discover the full glyph registry
     # ------------------------------------------------------------------
-    divider("9 · generate_proof_sheet  (all Phase 0 glyphs in one font view)")
+    divider("9 · list_glyphs  (full glyph registry with metadata)")
+    registry = await list_glyphs()
+    data = registry.data
+    print(f"  {data['glyph_count']} registered glyphs:")
+    for name, info in sorted(data["glyphs"].items()):
+        print(
+            f"    {name}  U+{info['unicode'][2:].upper():>04}  "
+            f"adv={info['advance_width']}u  {info['phase']}  [{info['category']}]"
+        )
+
+    # ------------------------------------------------------------------
+    # 10. compare_axis — single glyph across design axis
+    # ------------------------------------------------------------------
+    divider("10 · compare_axis  (n across SQAR axis — 5 steps)")
+    axis_result = await compare_axis("n", "sqar")
+    print(f"  {axis_result.title}")
+    for g in axis_result.glyphs:
+        curves = sum(c.d.count("C") for c in g.contours)
+        print(f"  [{g.name}]  SQAR {g.sqar:.0f}  {len(g.contours)} contour(s)  {curves}C")
+
+    divider("10b · compare_axis  (H across weight axis — 5 steps)")
+    axis_result = await compare_axis("H", "weight")
+    print(f"  {axis_result.title}")
+    for g in axis_result.glyphs:
+        contours = sum(1 for _ in g.contours)
+        print(f"  [{g.name}]  wght {g.weight:.0f}  {contours} contour(s)  adv={g.advance_width}u")
+
+    divider("10c · compare_axis  (i across trap axis — 3 steps)")
+    axis_result = await compare_axis("i", "trap", steps=3)
+    print(f"  {axis_result.title}")
+    for g in axis_result.glyphs:
+        print(f"  [{g.name}]  TRAP {g.trap:.0f}  {len(g.contours)} contour(s)")
+
+    # ------------------------------------------------------------------
+    # 11. Proof sheet
+    # ------------------------------------------------------------------
+    divider("11 · generate_proof_sheet  (Phase 0 glyphs in one font view)")
     sheet = await generate_proof_sheet()
     print(f"  {sheet.title}")
     print(f"  Glyphs: {len(sheet.glyphs)}")
@@ -155,18 +202,15 @@ async def main() -> None:
     print(f"  Advance widths: {widths}")
     print(f"  Average: {sum(widths) / len(widths):.0f}u")
 
-    # ------------------------------------------------------------------
-    # 10. Proof sheet — sqar master comparison
-    # ------------------------------------------------------------------
-    divider("10 · generate_proof_sheet  (SQAR 200 vs 380 vs 500)")
+    divider("11b · generate_proof_sheet  (SQAR 200 vs 380 vs 500)")
     for sqar_val in [200, 380, 500]:
         result = await generate_proof_sheet(sqar=float(sqar_val))
         print(f"  SQAR {sqar_val}: {result.title}")
 
     # ------------------------------------------------------------------
-    # 11. Compile to UFO (uses a temp dir)
+    # 12. Compile to UFO (uses a temp dir)
     # ------------------------------------------------------------------
-    divider("11 · compile_to_ufo  (Regular 400 · SQAR 380)")
+    divider("12 · compile_to_ufo  (Regular 400 · SQAR 380)")
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:

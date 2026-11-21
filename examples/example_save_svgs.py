@@ -32,6 +32,8 @@ from chuk_view_schemas.gallery import GalleryContent
 
 from chuk_mcp_font.server import (
     build_proof_glyph,
+    build_text_proof,
+    compare_axis,
     compare_squareness,
     generate_proof_sheet,
     generate_superellipse,
@@ -162,13 +164,22 @@ async def main() -> None:
         report(paths, f"Comparison SQAR={sqar_val}")
 
     # ------------------------------------------------------------------
-    # Individual proof glyphs — default params
+    # Individual proof glyphs — Phase 0 + Phase 1
     # ------------------------------------------------------------------
     print()
     print("  Phase 0 proof glyphs  (SQAR 380 · TRAP 50 · Regular)")
     print("  " + "─" * 60)
 
     for name in ["H", "O", "M", "K", "S", "n", "o", "a", "g", "s"]:
+        result = await build_proof_glyph(name)
+        paths = save_font_content(result, f"glyph_{name}")
+        report(paths, f"Glyph {name}")
+
+    print()
+    print("  Phase 1 proof glyphs  (Hamburgefontsiv additions)")
+    print("  " + "─" * 60)
+
+    for name in ["i", "v", "t", "u", "r", "m", "b", "e", "f"]:
         result = await build_proof_glyph(name)
         paths = save_font_content(result, f"glyph_{name}")
         report(paths, f"Glyph {name}")
@@ -198,6 +209,41 @@ async def main() -> None:
         report(paths, f"n  TRAP={trap_val}")
 
     # ------------------------------------------------------------------
+    # compare_axis — SQAR progression for n and u (arch glyphs)
+    # ------------------------------------------------------------------
+    print()
+    print("  compare_axis — n + u across SQAR axis")
+    print("  " + "─" * 60)
+
+    for glyph_name in ["n", "u"]:
+        axis_result = await compare_axis(glyph_name, "sqar")
+        paths = save_font_content(axis_result, f"axis_{glyph_name}_sqar")
+        for p in paths:
+            sqar_tag = p.stem.split("_")[-1]
+            print(f"  ✓  {glyph_name} compare_axis SQAR {sqar_tag:<12}  →  output/{p.name}")
+
+    # compare_axis — weight progression for H
+    print()
+    print("  compare_axis — H across weight axis")
+    print("  " + "─" * 60)
+
+    axis_result = await compare_axis("H", "weight")
+    paths = save_font_content(axis_result, "axis_H_weight")
+    for p in paths:
+        print(f"  ✓  H compare_axis weight {p.stem.split('_')[-1]:<10}  →  output/{p.name}")
+
+    # ------------------------------------------------------------------
+    # Hamburgefontsiv — full Phase 1 milestone text proof
+    # ------------------------------------------------------------------
+    print()
+    print("  Hamburgefontsiv — Phase 1 milestone text proof")
+    print("  " + "─" * 60)
+
+    hamburge = await build_text_proof("Hamburgefontsiv")
+    paths = save_font_content(hamburge, "hamburgefontsiv")
+    print(f"  ✓  {len(paths)} glyph SVG(s) written  (Hamburgefontsiv)")
+
+    # ------------------------------------------------------------------
     # Proof sheets — axis extremes
     # ------------------------------------------------------------------
     print()
@@ -225,8 +271,11 @@ async def main() -> None:
     print()
     print("  Open in browser:")
     print(f"    open {OUTPUT_DIR}/glyph_O.svg")
+    print(f"    open {OUTPUT_DIR}/glyph_i.svg")
     print(f"    open {OUTPUT_DIR}/superellipse_sqar380.svg")
     print(f"    open {OUTPUT_DIR}/sqar_comparison_380.svg")
+    print(f"    open {OUTPUT_DIR}/axis_n_sqar_n.svg")
+    print(f"    open {OUTPUT_DIR}/hamburgefontsiv_H.svg")
     print("=" * 70)
     print()
 

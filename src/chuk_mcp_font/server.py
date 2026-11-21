@@ -16,8 +16,6 @@ Architecture:
   - Views: chuk-view-schemas gallery_tool / json_tool / detail_tool / font_tool
 """
 
-from __future__ import annotations
-
 import logging
 import sys
 
@@ -30,6 +28,7 @@ from chuk_view_schemas.json_view import JsonContent
 
 from chuk_mcp_font.helpers import (
     build_font_metrics,
+    compile_font_to_otf,
     glyph_to_font_content,
     paths_to_svg,
     svg_to_data_uri,
@@ -40,7 +39,9 @@ from chuk_mcp_font.helpers import (
 )
 from chuk_mcp_font.models import (
     CHUK_TEAL,
-    GLYPH_ORDER,
+    GLYPH_CATEGORIES,
+    PHASE_0_GLYPHS,
+    PHASE_1_GLYPHS,
     SQAR_MASTERS,
 )
 
@@ -390,9 +391,10 @@ async def build_text_proof(
     mcp,
     "generate_proof_sheet",
     description=(
-        "Render all 10 Phase 0 proof glyphs (H, O, M, K, S, n, o, a, g, s) in a grid. "
+        "Render all registered glyphs in a typographic proof sheet, grouped by category "
+        "(uppercase, lowercase, numerals, punctuation). "
         "Each glyph is shown with typographic guide lines (baseline, x-height, cap-height). "
-        "Use this to inspect overall proportions and spacing consistency."
+        "Use this to inspect overall proportions and spacing consistency across the full charset."
     ),
     read_only_hint=True,
 )
@@ -401,7 +403,7 @@ async def generate_proof_sheet(
     trap: float = 50.0,
     weight: float = 400.0,
 ) -> FontContent:
-    """Render all 10 Phase 0 proof glyphs in a typographic grid.
+    """Render all registered glyphs grouped by category.
 
     Args:
         sqar:   Squareness axis 200–500 (default 380)
@@ -419,14 +421,23 @@ async def generate_proof_sheet(
 
     params = FontParams(weight=weight, sqar=sqar, trap=trap)
     glyphs = []
+    seen: set[str] = set()
 
-    for name in GLYPH_ORDER:
-        _, advance_width, draw_fn = GLYPH_REGISTRY[name]
-        glyph = glyph_to_font_content(draw_fn, params, name, advance_width)
-        glyphs.append(glyph)
+    # Render in category order, then any remaining glyphs alphabetically
+    for category_members in GLYPH_CATEGORIES.values():
+        for name in category_members:
+            if name in GLYPH_REGISTRY and name not in seen:
+                _, advance_width, draw_fn = GLYPH_REGISTRY[name]
+                glyphs.append(glyph_to_font_content(draw_fn, params, name, advance_width))
+                seen.add(name)
+
+    for name in sorted(GLYPH_REGISTRY):
+        if name not in seen:
+            _, advance_width, draw_fn = GLYPH_REGISTRY[name]
+            glyphs.append(glyph_to_font_content(draw_fn, params, name, advance_width))
 
     return FontContent(
-        title=f"Phase 0 Proof Sheet — SQAR {sqar:.0f} · TRAP {trap:.0f} · wght {weight:.0f}",
+        title=f"Proof Sheet — {len(glyphs)} glyphs · SQAR {sqar:.0f} · TRAP {trap:.0f} · wght {weight:.0f}",
         glyphs=glyphs,
         show_metrics=True,
     )
@@ -492,6 +503,179 @@ async def compile_to_ufo(
             DetailField(label="SQAR", value=str(sqar)),
             DetailField(label="TRAP", value=str(trap)),
             DetailField(label="n (exponent)", value=str(n)),
+        ],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tool 8: list_glyphs  →  JSON view
+# ---------------------------------------------------------------------------
+
+
+@json_tool(
+    mcp,
+    "list_glyphs",
+    description=(
+        "List all available glyphs with unicode values, advance widths, and phase. "
+        "Phase 0: H O M K S n o a g s. "
+        "Phase 1 adds: i v t u r m b e f. "
+        "Use this to discover available glyphs before calling build_proof_glyph."
+    ),
+    read_only_hint=True,
+)
+async def list_glyphs() -> JsonContent:
+    """List all registered glyphs with metadata."""
+    from chrishayuk_font.glyphs import GLYPH_REGISTRY
+
+    _ensure_glyphs_loaded()
+
+    glyphs_data: dict[str, dict] = {}
+    for name, (unicode_val, advance_width, _) in sorted(GLYPH_REGISTRY.items()):
+        phase = "Phase 0" if name in PHASE_0_GLYPHS else "Phase 1"
+        category = next(
+            (cat for cat, members in GLYPH_CATEGORIES.items() if name in members),
+            "other",
+        )
+        glyphs_data[name] = {
+            "unicode": hex(unicode_val),
+            "unicode_char": chr(unicode_val),
+            "advance_width": advance_width,
+            "phase": phase,
+            "category": category,
+        }
+
+    return JsonContent(
+        title=f"Registered Glyphs ({len(glyphs_data)} total)",
+        data={
+            "glyph_count": len(glyphs_data),
+            "glyphs": glyphs_data,
+            "categories": GLYPH_CATEGORIES,
+        },
+        expand_depth=2,
+        searchable=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tool 9: compare_axis  →  font view
+# ---------------------------------------------------------------------------
+
+_AXIS_STEPS: dict[str, list[float]] = {
+    "sqar": [200.0, 300.0, 380.0, 450.0, 500.0],
+    "trap": [0.0, 25.0, 50.0, 75.0, 100.0],
+    "weight": [300.0, 400.0, 500.0, 700.0, 900.0],
+}
+
+
+@font_tool(
+    mcp,
+    "compare_axis",
+    description=(
+        "Render a single glyph at multiple axis values side by side. "
+        "axis='sqar' shows SQAR 200/300/380/450/500. "
+        "axis='trap' shows TRAP 0/25/50/75/100. "
+        "axis='weight' shows wght 300/400/500/700/900. "
+        "steps controls how many positions to render (2–5, default 5)."
+    ),
+    read_only_hint=True,
+)
+async def compare_axis(
+    glyph_name: str = "n",
+    axis: str = "sqar",
+    steps: int = 5,
+) -> FontContent:
+    """Render a glyph at multiple positions along a design axis.
+
+    Args:
+        glyph_name: any registered glyph name
+        axis:  'sqar', 'trap', or 'weight'
+        steps: number of axis positions to render (2–5)
+    """
+    from chrishayuk_font.glyphs import GLYPH_REGISTRY
+    from chrishayuk_font.metrics import FontParams
+
+    axis = axis.lower()
+    if axis not in _AXIS_STEPS:
+        raise ValueError(f"axis must be one of {list(_AXIS_STEPS)}, got {axis!r}")
+    if not (2 <= steps <= 5):
+        raise ValueError(f"steps must be between 2 and 5, got {steps}")
+
+    _ensure_glyphs_loaded()
+    glyph_name = validate_glyph_name(glyph_name)
+
+    _, advance_width, draw_fn = GLYPH_REGISTRY[glyph_name]
+    positions = _AXIS_STEPS[axis][:steps]
+
+    glyphs = []
+    for val in positions:
+        if axis == "sqar":
+            params = FontParams(sqar=val)
+        elif axis == "trap":
+            params = FontParams(trap=val)
+        else:
+            params = FontParams(weight=val)
+        glyphs.append(glyph_to_font_content(draw_fn, params, glyph_name, advance_width))
+
+    axis_label = axis.upper() if axis != "weight" else "wght"
+    pos_str = "/".join(str(int(p)) for p in positions)
+
+    return FontContent(
+        title=f"Axis Comparison — {glyph_name}  {axis_label} [{pos_str}]",
+        glyphs=glyphs,
+        show_metrics=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tool 10: compile_to_otf  →  detail view
+# ---------------------------------------------------------------------------
+
+
+@detail_tool(
+    mcp,
+    "compile_to_otf",
+    description=(
+        "Compile the full parametric pipeline directly to an OpenType (.otf) font file. "
+        "Builds all registered glyphs at the given axis params, calls ufo2ft.compileOTF(), "
+        "and saves the result. Returns the output path, glyph count, file size, and compile time."
+    ),
+)
+async def compile_to_otf(
+    weight: float = 400.0,
+    sqar: float = 380.0,
+    trap: float = 50.0,
+    output_dir: str = "build",
+) -> DetailContent:
+    """Compile all registered glyphs to an OpenType font file.
+
+    Args:
+        weight:     CSS weight 100–900 (default 400)
+        sqar:       Squareness 200–500 (default 380)
+        trap:       Ink trap depth 0–100 (default 50)
+        output_dir: Directory to write the .otf file (default "build")
+    """
+    from chrishayuk_font.metrics import FontParams
+
+    weight = validate_weight(weight)
+    sqar = validate_sqar(sqar)
+    trap = validate_trap(trap)
+
+    _ensure_glyphs_loaded()
+
+    params = FontParams(weight=weight, sqar=sqar, trap=trap)
+    info = compile_font_to_otf(params, output_dir)
+
+    return DetailContent(
+        title="OTF Compiled Successfully",
+        subtitle=f"{info['glyph_count']} glyphs · {info['file_size_kb']} KB · {info['compile_time_s']}s",
+        fields=[
+            DetailField(label="OTF Path", value=info["otf_path"]),
+            DetailField(label="Glyph Count", value=str(info["glyph_count"])),
+            DetailField(label="File Size (KB)", value=str(info["file_size_kb"])),
+            DetailField(label="Compile Time (s)", value=str(info["compile_time_s"])),
+            DetailField(label="Weight", value=str(weight)),
+            DetailField(label="SQAR", value=str(sqar)),
+            DetailField(label="TRAP", value=str(trap)),
         ],
     )
 

@@ -32,7 +32,10 @@ All string constants live in `models.py`:
 CHUK_TEAL: str = "#00B4D8"
 BACKGROUND_DARK: str = "#1a1a2e"
 PHASE_0_GLYPHS: frozenset[str] = frozenset({"H", "O", "M", "K", "S", "n", "o", "a", "g", "s"})
+PHASE_1_GLYPHS: frozenset[str] = frozenset({*PHASE_0_GLYPHS, "i", "v", "t", "u", "r", "m", "b", "e", "f"})
+HAMBURGEFONTSIV_GLYPHS: tuple[str, ...] = ("H", "a", "m", "b", "u", "r", "g", "e", "f", "o", "n", "t", "s", "i", "v")
 SQAR_MASTERS: tuple[int, ...] = (200, 300, 380, 450, 500)
+GLYPH_CATEGORIES: dict[str, list[str]] = { ... }  # category → glyph name list
 ```
 
 No inline colour literals, glyph name sets, or axis value tuples scattered through the

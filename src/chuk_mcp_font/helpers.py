@@ -351,6 +351,49 @@ def glyph_to_font_content(
     )
 
 
+def compile_font_to_otf(params: Any, output_dir: str) -> dict:
+    """Build the parametric font and compile it to an OpenType (.otf) file.
+
+    Steps: create RFont → add all glyphs → compile to OTF via ufo2ft → save.
+
+    Returns a dict with keys:
+        otf_path        — absolute path to the compiled .otf file
+        glyph_count     — number of registered glyphs
+        file_size_kb    — on-disk size of the OTF in kilobytes
+        compile_time_s  — ufo2ft compilation time in seconds
+    """
+    import time
+    from pathlib import Path
+
+    import ufo2ft
+
+    from chrishayuk_font.builder import create_font
+    from chrishayuk_font.glyphs import GLYPH_REGISTRY, build_all_glyphs
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    font = create_font(params)
+    build_all_glyphs(font, params)
+
+    style = font.info.styleName or "Regular"
+    otf_name = f"ChrishayukSans-{style.replace(' ', '')}.otf"
+    otf_path = output_path / otf_name
+
+    t0 = time.perf_counter()
+    otf_font = ufo2ft.compileOTF(font.naked())
+    elapsed = time.perf_counter() - t0
+
+    otf_font.save(str(otf_path))
+
+    return {
+        "otf_path": str(otf_path),
+        "glyph_count": len(GLYPH_REGISTRY),
+        "file_size_kb": round(otf_path.stat().st_size / 1024, 1),
+        "compile_time_s": round(elapsed, 3),
+    }
+
+
 def glyph_to_svg_doc(
     paths: list[list[tuple[float, float]]],
     advance_width: int,

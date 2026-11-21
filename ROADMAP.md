@@ -11,7 +11,7 @@ pipeline library.
 **Font pipeline:** 10 key proof characters (H O M K S n o a g s), superellipse math,
 UFO compiler.
 
-**MCP tools (6):**
+**MCP tools (7):**
 
 | Tool | View | Purpose |
 |------|------|---------|
@@ -19,33 +19,62 @@ UFO compiler.
 | `generate_superellipse` | GalleryContent | Superellipse shape at a given SQAR value |
 | `compare_squareness` | GalleryContent | All 5 SQAR masters side by side |
 | `build_proof_glyph` | FontContent | Single glyph with typographic guide lines |
+| `build_text_proof` | FontContent | Render a word or short string as a glyph sequence |
 | `generate_proof_sheet` | FontContent | All 10 proof chars in a grid |
 | `compile_to_ufo` | DetailContent | Run pipeline → write UFO to disk |
 
-**Test coverage:** 62 tests passing. `make check` green.
+**Test coverage:** 93 tests passing. `make check` green.
 
 ---
 
-## Phase 1 — Full Regular
+## Phase 1 — Hamburgefontsiv ✓ Complete (2026-02-28)
+
+**Font pipeline:** 9 new glyphs (i v t u r m b e f), completing the classic
+typeface proof string "Hamburgefontsiv". 19 total glyphs. 253 pipeline tests.
+
+**New MCP tools (2):**
+
+| Tool | View | Purpose |
+|------|------|---------|
+| `list_glyphs` | JsonContent | All registered glyphs with unicode, advance width, phase, and category. Lets an LLM discover the character set before calling `build_proof_glyph`. |
+| `compare_axis` | FontContent | Render the same glyph at 2–5 axis positions side by side (`sqar`, `trap`, or `weight`). Returns one `FontGlyph` per step. |
+
+**New models.py constants:**
+- `HAMBURGEFONTSIV_GLYPHS` — ordered tuple of all 15 chars in the proof string
+- `PHASE_1_GLYPHS` — frozenset of all 19 glyphs (Phase 0 + Phase 1)
+- `GLYPH_CATEGORIES` — dict mapping category names to glyph lists
+
+**New scripts:**
+- `scripts/list_glyphs.py` — CLI wrapper for `list_glyphs`
+- `scripts/compare_axis.py` — CLI wrapper for `compare_axis`
+
+**chrishayuk-font standalone examples** (no MCP required):
+- `examples/render.py` — shared SVG rendering module (SvgPathPen, glyph_svg, text_line_svg)
+- `examples/demo_glyphs.py` → `gallery.html` — all 19 glyphs with guide lines + HTML gallery by category
+- `examples/demo_proof.py` → `proof_strings.html` — Hamburgefontsiv proof across SQAR and weight axes
+- `examples/demo_axes.py` → `axes.html` — SQAR axis (O), TRAP axis (n), weight axis (H) side by side
+
+**Test coverage:** 93 MCP tests + 253 pipeline tests passing.
+
+---
+
+## Phase 1 — Full Regular (remaining)
 
 **Font pipeline deliverables:** 450+ glyphs (Basic Latin + Latin-1 + Extended-A), 5 SQAR
 masters (n=2.0, 3.0, 3.8, 4.5, 5.0), 3 TRAP masters (0, 50, 100), basic wght axis
 (Regular + Bold), ss01 coding alternates, ss03 display alternates, .otf + .woff2 output.
 
-**New MCP tools (7):**
+**Remaining MCP tools (5):**
 
 | Tool | View | Purpose |
 |------|------|---------|
-| `list_glyphs` | JsonContent | Enumerate all available glyphs by category (uppercase, lowercase, numerals, punctuation, symbols). Lets an LLM discover the character set before calling `build_proof_glyph`. |
-| `build_text_proof` | FontContent | Render an arbitrary text string (e.g. `"Hamburgefontsiv"`) as a proof — each character as a `FontGlyph` in sequence. Natural extension of `build_proof_glyph` to multi-char strings. |
-| `compare_axis` | FontContent | Render the same glyph(s) at a series of axis values (e.g. SQAR 200 → 500 in 5 steps). Returns one `FontGlyph` per step, labelled. Replaces the manual loops in `example_save_svgs.py`. |
 | `get_glyph_spacing` | JsonContent | Sidebearings, advance width, and kerning group membership for a named glyph. Foundation for spacing QA. |
 | `preview_feature` | FontContent | Render a text string with and without a named OpenType feature (ss01, ss03, etc.) to show the visual effect side by side. |
 | `compile_to_otf` | DetailContent | Run the full pipeline and produce a compiled .otf static instance. Returns path + fontbakery summary. |
 | `compile_to_woff2` | DetailContent | Subset + brotli-compress to .woff2 for web deployment. Returns path + file size. |
 
 **Infrastructure:**
-- `models.py` — add `PHASE_1_GLYPHS`, `OT_FEATURES` constants
+- `models.py` — add `OT_FEATURES` constants
 - `helpers.py` — add `text_to_font_content()` (multi-glyph string renderer)
 
 ---
@@ -140,8 +169,9 @@ responses rather than blocking until all 450+ glyphs are rendered.
 
 | Phase | New Tools | Total | Key Capability Added |
 |-------|-----------|-------|---------------------|
-| 0 ✓   | 6         | 6     | Proof chars, superellipse, UFO compile |
-| 1     | 7         | 13    | Full charset, text proofs, OTF/WOFF2 output |
+| 0 ✓   | 7         | 7     | Proof chars, superellipse, text proof, UFO compile |
+| 1 ✓   | 2         | 9     | Hamburgefontsiv (19 glyphs), list_glyphs, compare_axis |
+| 1 rem | 4         | 13    | Full charset, OTF/WOFF2 output, OpenType features |
 | 2     | 5         | 18    | Variable font, italic, avar2, kerning |
 | 3     | 4         | 22    | COLRv1, full OT features, QA |
 | 4     | 4         | 26    | Extended charset, hinting, distribution |

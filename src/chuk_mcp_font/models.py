@@ -25,6 +25,42 @@ PHASE_0_GLYPHS: frozenset[str] = frozenset({"H", "O", "M", "K", "S", "n", "o", "
 GLYPH_ORDER: tuple[str, ...] = ("H", "O", "M", "K", "S", "n", "o", "a", "g", "s")
 SQAR_MASTERS: tuple[int, ...] = (200, 300, 380, 450, 500)
 
+HAMBURGEFONTSIV_GLYPHS: tuple[str, ...] = (
+    "H", "a", "m", "b", "u", "r", "g", "e", "f", "o", "n", "t", "s", "i", "v"
+)
+PHASE_1_GLYPHS: frozenset[str] = frozenset({
+    # Phase 0
+    "H", "O", "M", "K", "S", "n", "o", "a", "g", "s",
+    # Hamburgefontsiv additions
+    "i", "v", "t", "u", "r", "m", "b", "e", "f",
+    # Phase 1 full — lowercase
+    "c", "d", "h", "j", "k", "l", "p", "q", "w", "x", "y", "z",
+    # Phase 1 full — uppercase
+    "A", "B", "C", "D", "E", "F", "G", "I", "J", "L",
+    "N", "P", "Q", "R", "T", "U", "V", "W", "X", "Y", "Z",
+    # Phase 1 full — numerals
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    # Phase 1 full — punctuation
+    "space", "period", "comma", "hyphen", "colon", "semicolon",
+    "exclam", "question", "parenleft", "parenright", "slash",
+    "quoteright", "quoteleft", "endash", "emdash",
+})
+
+LOWERCASE_COMPLETE: tuple[str, ...] = tuple("abcdefghijklmnopqrstuvwxyz")
+UPPERCASE_COMPLETE: tuple[str, ...] = tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+NUMERALS: tuple[str, ...] = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+GLYPH_CATEGORIES: dict[str, list[str]] = {
+    "uppercase": list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    "lowercase": list("abcdefghijklmnopqrstuvwxyz"),
+    "numerals": ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"],
+    "punctuation": [
+        "space", "period", "comma", "hyphen", "colon", "semicolon",
+        "exclam", "question", "parenleft", "parenright", "slash",
+        "quoteright", "quoteleft", "endash", "emdash",
+    ],
+}
+
 
 # ---------------------------------------------------------------------------
 # Font metric schemas
